@@ -28,7 +28,7 @@ This will install all the necessary packages and ensure the correct versions. Yo
 
 ### Automatically
 
-The archive is made up of several subtasks. Both should be set up using a cronjob. Edit the crontab using:
+The archive is made up of several subtasks set up using cronjobs. Edit the crontab using:
 
 ```bash
 crontab -e
@@ -38,13 +38,14 @@ Then add the following:
 
 ```bash
 BODSARCHIVE=/path/to/archive
-30 02 * * * /path/to/scripts/timetable.sh
-* * * * * /path/to/scripts/archive.sh
+15 01 * * * /path/to/scripts/compress_archive.sh >> /path/to/compress.log 2>&1
+30 02 * * * /path/to/scripts/timetable.sh >> /path/to/timetable.log 2>&1
+* * * * * /path/to/scripts/archive.sh >> /path/to/archive.log 2>&1
 ```
 
-This will download the timetables at 2:30am each day. Note that these tend to take up roughly 1.3GB per day.
-
-The archive script will download two files per minute.
+* `compress_archive.sh` compresses yesterday's `gtfsrt` and `sirivm` files into `.tar.zst` archives. Schedule it safely past midnight UTC year-round (e.g. `15 01 * * *` is 00:15 UTC during BST and 01:15 UTC during GMT) so `archive.sh`'s 23:59 UTC run has finished writing before compression starts. Make sure `zstd` is installed and available on cron's `PATH` (typically `/usr/bin:/bin`).
+* `timetable.sh` downloads and zips the regional timetables at 2:30am each day. Note that these tend to take up roughly 1.3GB per day.
+* `archive.sh` downloads two files per minute for each feed. Redirect its output (e.g. to a log file or `/dev/null`) to avoid cron mail every minute.
 
 ### Manually
 
@@ -145,3 +146,10 @@ python archive_downloader.py -s 2025/07/01 -e 2025/07/03 -f gtfsrt -o downloads
 * The script only downloads files that match the naming pattern `format-YYYYMMDDTHHMMSS.zip`.
 * If a link does not match the expected format or is not a zip file, it will be skipped with a printed message.
 * The script will print status messages for each link processed, including any errors encountered during the download process.
+
+### Improvements
+
+1/ Restart Siri collection.
+2/ Change our scripts to unzip and save the raw gtfs.bin (GTFS-RT) files and save the siri.xml (Siri) files and save the *.zip timetables files.
+3/ Write a script to compress these as new .tar.zst (with options -9 --long=27 flags) every day and add to the gtfsrt and sirivm folders. And write a script to compress the 11 region.zip timetables for each day into a single zip and add to the timetables folder.
+4/ Delete the day's files when that's done.
