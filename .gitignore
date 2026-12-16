@@ -11,3 +11,7 @@ temp
 *.tmp
 *.txt
 *.parquet
+*.bin
+*.xml
+*.zip
+*.zst
