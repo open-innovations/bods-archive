@@ -92,7 +92,14 @@ def calendar_chart(
 
     size = width / 56
     space = size * 2
-    years = int(last[:4]) - int(first[:4]) + 1
+    if first > last:
+        years = 0
+        year_list = []
+    else:
+        years = int(last[:4]) - int(first[:4]) + 1
+        year_list = range(int(first[:4]), int(last[:4]) + 1)
+        if order == "reverse":
+            year_list = reversed(year_list)
     height = size * 7 * years + (space * (years - 1) if years > 0 else 0)
     opts = {
         "days": days,
@@ -112,9 +119,6 @@ def calendar_chart(
         'data-type="calendar-chart">'
         '<g class="data-layer" role="table">\n'
     )
-    year_list = range(int(first[:4]), int(last[:4]) + 1)
-    if order == "reverse":
-        year_list = reversed(year_list)
     for i, year in enumerate(year_list):
         svg += f'\t<g class="year" role="row" aria-label="Year: {year}">\n'
         svg += build_year(year, (size * 7 + space) * i, opts)
