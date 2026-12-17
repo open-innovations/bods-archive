@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Make daily zip archives, prune old 10s files and draw calendar charts for the BODS archive."""
+"""Summarise the BODS archive and draw calendar charts."""
 
 import glob
 import os
+import re
 import shutil
 import sys
-import zipfile
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 
 from calendar_chart import calendar_chart
-from messages import msg
+from messages import msg, warning
 
 ARCHIVE = os.environ["BODSARCHIVE"].rstrip("/")
 WEBDIR = (
@@ -18,12 +18,19 @@ WEBDIR = (
     else "/var/www/data.datalibrary.uk/resources/images/"
 )
 TYPES = {
-    "gtfsrt": {"keep_days": 60},
-    "sirivm": {"keep_days": 60},
-    "timetables": {"filepattern": "*_gtfs_[0-9]*.zip"},
+    "gtfsrt": {"archive_ext": ".tar.zst"},
+    "sirivm": {"archive_ext": ".tar.zst"},
+    "timetables": {"archive_ext": ".zip"},
 }
-NOW = datetime.now(UTC)
-TODAY = NOW.strftime("%Y%m%d")
+DATE_DIR_RE = re.compile(r"^[0-9]{8}$")
+
+
+def is_valid_iso_date(iso):
+    try:
+        datetime.strptime(iso, "%Y%m%d")
+        return True
+    except ValueError:
+        return False
 
 
 def human_bytes(n):
@@ -51,85 +58,113 @@ def write(path, text):
         fh.write(text)
 
 
-# Rough number of days of disk left
-write(
-    f"{ARCHIVE}/free.txt", f"{int(shutil.disk_usage('/').free / (2 * 90e9 / 7))} days"
-)
-
-for type_, cfg in sorted(TYPES.items()):
-    msg(f"Type: <green>{type_}<none>\n")
-    base = f"{ARCHIVE}/{type_}"
-    recent = None
-    if "keep_days" in cfg:
-        recent = (NOW - timedelta(days=cfg["keep_days"])).strftime("%Y%m%d")
-
-    size = human_bytes(dir_size(base))
-    msg(
-        f"Save <yellow>{type_}<none> size (<green>{size}<none>) to <cyan>{base}/total-bytes.txt<none>\n"
+def discover_dates(base, type_, archive_ext):
+    """Return sorted YYYYMMDD strings across both flat and legacy YYYY/MM/DD layouts."""
+    dates = set()
+    archive_re = re.compile(
+        rf"^{re.escape(type_)}-([0-9]{{8}}){re.escape(archive_ext)}$"
     )
-    write(f"{base}/total-bytes.txt", size)
+    for entry in os.scandir(base):
+        if entry.is_file():
+            if (m := archive_re.match(entry.name)) and is_valid_iso_date(m[1]):
+                dates.add(m[1])
+        elif (
+            entry.is_dir()
+            and DATE_DIR_RE.match(entry.name)
+            and is_valid_iso_date(entry.name)
+        ):
+            dates.add(entry.name)
 
-    rows = []
-    for daydir in sorted(
-        glob.glob(f"{base}/[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9]")
-    ):
-        y, m, d = daydir.split("/")[-3:]
-        iso = y + m + d
-        dayfile = f"{daydir}/{type_}-{iso}.zip"
-        pattern = f"{daydir}/" + cfg.get("filepattern", f"{type_}-{iso}T*.zip")
+    for daydir in glob.glob(f"{base}/[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9]"):
+        if os.path.isdir(daydir):
+            iso = "".join(daydir.split("/")[-3:])
+            if is_valid_iso_date(iso):
+                dates.add(iso)
 
-        # Create the day's archive zip if it doesn't exist yet
-        if not os.path.exists(dayfile) and iso < TODAY:
-            zips = sorted(glob.glob(f"{daydir}/*.zip"))
-            if zips:
-                msg(f"Create zip archive for <green>{y}-{m}-{d}<none>\n")
-                with zipfile.ZipFile(dayfile, "w", zipfile.ZIP_STORED) as z:
-                    for f in zips:
-                        z.write(f, os.path.basename(f))
+    return sorted(dates)
 
-        # Count the 10s files (not the daily one) and remove them if too old
-        matches = glob.glob(pattern)
-        count = len(matches)
-        if count and recent and iso < recent:
-            msg(f"Removing {pattern} ({count})\n")
-            for f in matches:
-                os.remove(f)
 
-        has_day = os.path.exists(dayfile)
-        if count == 0 and has_day:
-            with zipfile.ZipFile(dayfile) as z:
-                count = sum(not info.is_dir() for info in z.infolist())
-            links = ""
-        else:
-            links = f'<a href="{y}/{m}/{d}/">Directory</a>'
+def build_day_row(base, type_, cfg, iso):
+    y, m, d = iso[:4], iso[4:6], iso[6:8]
+    archive_name = f"{type_}-{iso}{cfg['archive_ext']}"
+    new_archive = os.path.join(base, archive_name)
+    new_dir = os.path.join(base, iso)
+    legacy_dir = os.path.join(base, y, m, d)
+    legacy_archive = os.path.join(legacy_dir, f"{type_}-{iso}.zip")
 
-        nbytes = os.path.getsize(dayfile) if has_day else 0
-        if has_day and iso < TODAY:
-            links += (
-                ("\n" if links else "")
-                + f'<a href="{y}/{m}/{d}/{type_}-{iso}.zip">Download day</a> (<span class="size">{{{{ byteshuman }}}}</span>)'
+    links = []
+    if os.path.isfile(new_archive):
+        nbytes = os.path.getsize(new_archive)
+        if os.path.isdir(new_dir):
+            links.append(f'<a href="{iso}/">Directory</a>')
+        links.append(
+            f'<a href="{archive_name}">Download day</a> (<span class="size">{{{{ byteshuman }}}}</span>)'
+        )
+    elif os.path.isdir(new_dir):
+        nbytes = 0
+        links.append(f'<a href="{iso}/">Directory</a>')
+    else:
+        has_day = os.path.isfile(legacy_archive)
+        nbytes = os.path.getsize(legacy_archive) if has_day else 0
+        legacy_zip_name = f"{type_}-{iso}.zip"
+        has_other_files = any(
+            entry.is_file() and entry.name != legacy_zip_name
+            for entry in os.scandir(legacy_dir)
+        )
+        if has_other_files or not has_day:
+            links.append(f'<a href="{y}/{m}/{d}/">Directory</a>')
+        if has_day:
+            links.append(
+                f'<a href="{y}/{m}/{d}/{legacy_zip_name}">Download day</a> (<span class="size">{{{{ byteshuman }}}}</span>)'
             )
 
-        rows.append(
-            {
-                "date": f"{y}-{m}-{d}",
-                "files": count,
-                "value": f"{count:,}",
-                "bytes": nbytes,
-                "byteshuman": human_bytes(nbytes),
-                "links": links,
-            }
-        )
+    return {
+        "date": f"{y}-{m}-{d}",
+        "bytes": nbytes,
+        "byteshuman": human_bytes(nbytes),
+        "links": "\n".join(links),
+    }
 
-    if os.path.isdir(WEBDIR):
-        charts = {
-            "files": "<strong>%d %B %Y</strong>\nFiles: <strong>{{ value }}</strong>\n{{ links }}",
-            "bytes": "<strong>%d %B %Y</strong>\nFiles: <strong>{{ files }}</strong>\n{{ links }}",
-        }
-        for key, tooltip in charts.items():
-            path = os.path.join(WEBDIR, f"{type_}-{key}.svg")
+
+def main():
+    # Rough number of days of disk left
+    write(
+        f"{ARCHIVE}/free.txt",
+        f"{int(shutil.disk_usage(ARCHIVE).free / (2 * 90e9 / 7))} days",
+    )
+
+    tooltip = (
+        "<strong>%d %B %Y</strong>\n"
+        "Size: <strong>{{ byteshuman }}</strong>\n"
+        "{{ links }}"
+    )
+
+    for type_, cfg in sorted(TYPES.items()):
+        msg(f"Type: <green>{type_}<none>\n")
+        base = f"{ARCHIVE}/{type_}"
+        if not os.path.isdir(base):
+            warning(f"Missing directory <cyan>{base}<none>, skipping\n")
+            continue
+
+        size = human_bytes(dir_size(base))
+        msg(
+            f"Save <yellow>{type_}<none> size (<green>{size}<none>) to <cyan>{base}/total-bytes.txt<none>\n"
+        )
+        write(f"{base}/total-bytes.txt", size)
+
+        rows = [
+            build_day_row(base, type_, cfg, iso)
+            for iso in discover_dates(base, type_, cfg["archive_ext"])
+        ]
+
+        if rows and os.path.isdir(WEBDIR):
+            path = os.path.join(WEBDIR, f"{type_}-bytes.svg")
             msg(f"Save SVG <cyan>{path}<none>\n")
             write(
                 path,
-                calendar_chart(rows, "date", key, tooltip=tooltip, order="reverse"),
+                calendar_chart(rows, "date", "bytes", tooltip=tooltip, order="reverse"),
             )
+
+
+if __name__ == "__main__":
+    main()
