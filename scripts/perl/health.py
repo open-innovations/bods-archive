@@ -83,20 +83,26 @@ def build_day_row(base, type_, cfg, iso):
     archive_path = os.path.join(base, archive_name)
     day_dir = os.path.join(base, iso)
 
-    nbytes = 0
     links = []
     if os.path.isdir(day_dir):
         links.append(f'<a href="{iso}/">Directory</a>')
     if os.path.isfile(archive_path):
         nbytes = os.path.getsize(archive_path)
+        byteshuman = human_bytes(nbytes)
         links.append(
             f'<a href="{archive_name}">Download day</a> (<span class="size">{{{{ byteshuman }}}}</span>)'
         )
+    elif os.path.isdir(day_dir):
+        nbytes = dir_size(day_dir)
+        byteshuman = f"{human_bytes(nbytes)} (not yet compressed)"
+    else:
+        nbytes = 0
+        byteshuman = human_bytes(nbytes)
 
     return {
         "date": f"{y}-{m}-{d}",
         "bytes": nbytes,
-        "byteshuman": human_bytes(nbytes),
+        "byteshuman": byteshuman,
         "links": "\n".join(links),
     }
 

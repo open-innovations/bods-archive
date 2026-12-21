@@ -6,7 +6,7 @@ placeholders filled from that day's row.
 """
 
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from colour_scale import ColourScale
 from messages import warning
@@ -89,6 +89,11 @@ def calendar_chart(
         hi = max_value
     first = min_date if min_date and DATE.match(min_date) else first
     last = max_date if max_date and DATE.match(max_date) else last
+    cutoff = (
+        date.fromisoformat(max_date[:10])
+        if max_date and DATE.match(max_date)
+        else datetime.now(UTC).date()
+    )
 
     size = width / 56
     space = size * 2
@@ -111,6 +116,7 @@ def calendar_chart(
         "value": value,
         "tooltip": tooltip,
         "defaultbg": defaultbg,
+        "max_day": cutoff,
     }
 
     svg = (
@@ -129,7 +135,7 @@ def calendar_chart(
 def build_year(year, oy, opts):
     size, start = opts["size"], opts["startofweek"]
     syear, eyear = date(year, 1, 1), date(year, 12, 31)
-    sday, eday = floor_week(syear, start), ceil_week(eyear, start)
+    sday, eday = floor_week(syear, start), min(ceil_week(eyear, start), opts["max_day"])
 
     # Year label (rotated) and day-of-week letters
     x, y = f"{size:.2f}", f"{oy + 3.5 * size:.2f}"
