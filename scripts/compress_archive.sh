@@ -17,7 +17,7 @@ for type in "${types[@]}"; do
     # compress yesterday's binary/xml files atomically and verify before deleting
     archive="${BODSARCHIVE}/${type}/${type}-${yesterday}.tar.zst"
     tmp_archive="${archive}.tmp"
-    tar --use-compress-program="zstd -9 --long=27" -C "${BODSARCHIVE}/${type}" -cf "${tmp_archive}" "${yesterday}"
+    tar --use-compress-program="nice -n 19 zstd -12 -T12 --long=27" -C "${BODSARCHIVE}/${type}" -cf "${tmp_archive}" "${yesterday}"
     zstd -t "${tmp_archive}" >/dev/null
     mv "${tmp_archive}" "${archive}"
     chmod 644 "${archive}"
