@@ -72,17 +72,15 @@ def calendar_chart(
     lo, hi = 1e100, -1e100
     first, last = "3000-01-01", "0000-01-01"
     days = {}
-    d = ""
     for i, row in enumerate(data):
         if DATE.match(str(row.get(key, ""))):
             d = row[key]
             first, last = min(first, d), max(last, d)
+            days[d] = row
         else:
             warning(f"Value for '{key}' in row {i} doesn't look like 0000-00-00\n")
         if is_number(row.get(value)):
             lo, hi = min(lo, row[value]), max(hi, row[value])
-            if DATE.match(d):
-                days[d] = row
     if is_number(min_value):
         lo = min_value
     if is_number(max_value):

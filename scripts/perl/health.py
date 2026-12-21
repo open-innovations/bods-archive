@@ -93,8 +93,8 @@ def build_day_row(base, type_, cfg, iso):
             f'<a href="{archive_name}">Download day</a> (<span class="size">{{{{ byteshuman }}}}</span>)'
         )
     elif os.path.isdir(day_dir):
-        nbytes = dir_size(day_dir)
-        byteshuman = f"{human_bytes(nbytes)} (not yet compressed)"
+        nbytes = None
+        byteshuman = f"{human_bytes(dir_size(day_dir))} (not yet compressed)"
     else:
         nbytes = 0
         byteshuman = human_bytes(nbytes)
