@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Summarise the BODS archive and draw calendar charts."""
 
-import glob
 import os
 import re
 import shutil
@@ -59,7 +58,7 @@ def write(path, text):
 
 
 def discover_dates(base, type_, archive_ext):
-    """Return sorted YYYYMMDD strings across both flat and legacy YYYY/MM/DD layouts."""
+    """Return sorted YYYYMMDD strings for archive files and day directories."""
     dates = set()
     archive_re = re.compile(
         rf"^{re.escape(type_)}-([0-9]{{8}}){re.escape(archive_ext)}$"
@@ -75,48 +74,24 @@ def discover_dates(base, type_, archive_ext):
         ):
             dates.add(entry.name)
 
-    for daydir in glob.glob(f"{base}/[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9]"):
-        if os.path.isdir(daydir):
-            iso = "".join(daydir.split("/")[-3:])
-            if is_valid_iso_date(iso):
-                dates.add(iso)
-
     return sorted(dates)
 
 
 def build_day_row(base, type_, cfg, iso):
     y, m, d = iso[:4], iso[4:6], iso[6:8]
     archive_name = f"{type_}-{iso}{cfg['archive_ext']}"
-    new_archive = os.path.join(base, archive_name)
-    new_dir = os.path.join(base, iso)
-    legacy_dir = os.path.join(base, y, m, d)
-    legacy_archive = os.path.join(legacy_dir, f"{type_}-{iso}.zip")
+    archive_path = os.path.join(base, archive_name)
+    day_dir = os.path.join(base, iso)
 
+    nbytes = 0
     links = []
-    if os.path.isfile(new_archive):
-        nbytes = os.path.getsize(new_archive)
-        if os.path.isdir(new_dir):
-            links.append(f'<a href="{iso}/">Directory</a>')
+    if os.path.isdir(day_dir):
+        links.append(f'<a href="{iso}/">Directory</a>')
+    if os.path.isfile(archive_path):
+        nbytes = os.path.getsize(archive_path)
         links.append(
             f'<a href="{archive_name}">Download day</a> (<span class="size">{{{{ byteshuman }}}}</span>)'
         )
-    elif os.path.isdir(new_dir):
-        nbytes = 0
-        links.append(f'<a href="{iso}/">Directory</a>')
-    else:
-        has_day = os.path.isfile(legacy_archive)
-        nbytes = os.path.getsize(legacy_archive) if has_day else 0
-        legacy_zip_name = f"{type_}-{iso}.zip"
-        has_other_files = any(
-            entry.is_file() and entry.name != legacy_zip_name
-            for entry in os.scandir(legacy_dir)
-        )
-        if has_other_files or not has_day:
-            links.append(f'<a href="{y}/{m}/{d}/">Directory</a>')
-        if has_day:
-            links.append(
-                f'<a href="{y}/{m}/{d}/{legacy_zip_name}">Download day</a> (<span class="size">{{{{ byteshuman }}}}</span>)'
-            )
 
     return {
         "date": f"{y}-{m}-{d}",
