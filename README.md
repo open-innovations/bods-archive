@@ -32,6 +32,8 @@ BODSARCHIVE=/path/to/archive
 
 ```bash
 BODSARCHIVE=/path/to/archive scripts/<script_name>.sh
+BODSARCHIVE=/path/to/archive scripts/compress_archive.sh 20261105
+BODSARCHIVE=/path/to/archive BODSBACKUP=/path/to/bodsbackup scripts/backfill_archive.sh 20261105 20261215
 BODSARCHIVE=/path/to/archive python3 scripts/perl/health.py /path/to/webdir
 ```
 
