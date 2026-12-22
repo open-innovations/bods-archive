@@ -49,11 +49,11 @@ while [[ "$day" -le "$end_date" ]]; do
     fi
 
     shopt -s nullglob
-    zips=("$src_dir"/*.zip)
+    zips=("$src_dir"/gtfsrt-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9].zip)
     shopt -u nullglob
 
     if [[ ${#zips[@]} -eq 0 ]]; then
-        echo "Skipping ${day}: no .zip files in ${src_dir}"
+        echo "Skipping ${day}: no timestamped gtfsrt .zip files in ${src_dir}"
         day="$(next_day "$day")"
         continue
     fi
