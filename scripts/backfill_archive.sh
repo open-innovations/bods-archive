@@ -41,7 +41,7 @@ while [[ "$day" -le "$end_date" ]]; do
         continue
     fi
 
-    src_dir="${BODSBACKUP}/gtfsrt/${mm}/${dd}/gtfsrt"
+    src_dir="${BODSBACKUP}/gtfsrt/${mm}/${dd}"
     if [[ ! -d "$src_dir" ]]; then
         echo "Skipping ${day}: backup dir not found (${src_dir})"
         day="$(next_day "$day")"
