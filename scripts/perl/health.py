@@ -3,7 +3,6 @@
 
 import os
 import re
-import shutil
 import sys
 from datetime import datetime
 
@@ -108,12 +107,6 @@ def build_day_row(base, type_, cfg, iso):
 
 
 def main():
-    # Rough number of days of disk left
-    write(
-        f"{ARCHIVE}/free.txt",
-        f"{int(shutil.disk_usage(ARCHIVE).free / (2 * 90e9 / 7))} days",
-    )
-
     tooltip = (
         "<strong>%d %B %Y</strong>\n"
         "Size: <strong>{{ byteshuman }}</strong>\n"
