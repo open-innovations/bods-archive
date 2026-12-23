@@ -20,7 +20,7 @@ def is_number(v):
     try:
         float(v)
         return not isinstance(v, bool)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return False
 
 
